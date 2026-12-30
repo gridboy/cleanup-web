@@ -31,6 +31,7 @@ class EmailExportParser:
         self.status_callback = None
         self.progress_callback = None
         self.cancelled = False
+        self.file_progress = (0, 1)  # Files already read, files to read
         self.total_emails_processed = 0
         self.commercial_emails_found = 0
         self.recipient_emails = Counter()  # Track recipient email addresses
@@ -107,8 +108,9 @@ class EmailExportParser:
                 file_ext = os.path.splitext(file_name)[1].lower()
 
                 # Update progress
-                files_processed += 1
+                self.file_progress = (files_processed, total_files)
                 self.update_progress(files_processed, total_files)
+                files_processed += 1
                 self.update_status(f"Processing file {files_processed}/{total_files}: {file_name}")
 
                 # Detect file type and process accordingly
@@ -127,6 +129,8 @@ class EmailExportParser:
             except Exception as e:
                 self.update_status(f"Error processing {file_path}: {str(e)}")
 
+        if not self.cancelled:
+            self.update_progress(1, 1)
         self.update_status(f"Completed processing {files_processed} files")
         self.update_status(f"Processed {self.total_emails_processed} emails total")
         self.update_status(f"Found {self.commercial_emails_found} commercial emails from {len(self.commercial_emails)} domains")
@@ -149,6 +153,8 @@ class EmailExportParser:
                     break
                 if i % 100 == 0:  # Update progress every 100 emails
                     self.update_status(f"Processing email {i+1}/{total_msgs} in {os.path.basename(mbox_path)}")
+                    done, files = self.file_progress
+                    self.update_progress(int(100 * (done + i / total_msgs) / files), 100)
 
                 self._analyze_email(msg)
                 self.total_emails_processed += 1

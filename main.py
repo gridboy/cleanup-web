@@ -474,7 +474,7 @@ class EmailExportParser:
         # If it's a commercial email, add it to our collection
         if is_commercial and from_email:
             self.commercial_emails_found += 1
-            domain = from_email.split('@')[-1]
+            domain = from_email.split('@')[-1].lower()
             self.commercial_emails[domain].append({
                 'from_name': from_name,
                 'from_email': from_email,
@@ -649,24 +649,14 @@ class EmailExportParser:
                 emails = self.commercial_emails[domain]
                 count = len(emails)
                 
-                # Find the most common sender email for this domain
-                sender_emails = [email['from_email'] for email in emails if email['from_email']]
-                contact_email = domain  # Default fallback
-                
-                if sender_emails:
-                    # Use the most recent sender email
-                    contact_email = sender_emails[-1]
-                    
-                    # If it's just the domain, try to find a better email
-                    if contact_email == domain:
-                        for email in sender_emails:
-                            if '@' in email and email.endswith(domain):
-                                contact_email = email
-                                break
+                # Write to the most recent sender of this domain
+                latest = max(emails, key=lambda e: '' if e['date'] == 'Unknown' else e['date'])
+                contact_email = latest['from_email']
 
                 # Nobody reads replies sent to a no-reply address
                 recipients = {'en': contact_email, 'fr': contact_email}
-                if re.match(r'(no|do[-_.]?not|ne[-_.]?pas)[-_.]?(reply|repondre)', contact_email, re.IGNORECASE):
+                if re.search(r'(^|[-_.+])(no|do[-_.]?not|ne[-_.]?pas)[-_.]?(reply|repondre)',
+                             contact_email.split('@')[0], re.IGNORECASE):
                     recipients = {
                         'en': f"(contact address to find in the privacy policy of {domain})",
                         'fr': f"(adresse de contact à chercher dans la politique de confidentialité de {domain})"

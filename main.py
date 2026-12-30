@@ -1,5 +1,6 @@
 import os
 import email
+import html
 import re
 import csv
 import zipfile
@@ -436,30 +437,7 @@ class EmailExportParser:
 
                     # Look for unsubscribe URLs
                     if not unsubscribe_url:
-                        # English unsubscribe patterns
-                        patterns = [
-                            r'https?://[^\s<>"\']+[^\s<>"\'.,)](?=[^A-Za-z0-9]|$)',
-                            r'(?:https?://|www\.)[^\s<>"\']+\bunsubscribe\b[^\s<>"\']*',
-                            r'(?:https?://|www\.)[^\s<>"\']+\bopt[ -]?out\b[^\s<>"\']*',
-
-                            # French patterns
-                            r'(?:https?://|www\.)[^\s<>"\']+\bd[ée]sabonne(?:ment)?\b[^\s<>"\']*',
-                            r'(?:https?://|www\.)[^\s<>"\']+\bannulation\b[^\s<>"\']*'
-                        ]
-
-                        for pattern in patterns:
-                            matches = re.finditer(pattern, content, re.IGNORECASE)
-                            for match in matches:
-                                # Check if this URL is near keywords like "unsubscribe" or "désabonner"
-                                unsubscribe_context = content[max(0, match.start() - 50):min(len(content), match.end() + 50)]
-                                for keyword in ['unsubscribe', 'opt-out', 'opt out', 'désabonne', 'désabonnement', 'annulation']:
-                                    if keyword in unsubscribe_context.lower():
-                                        unsubscribe_url = match.group(0)
-                                        break
-                                if unsubscribe_url:
-                                    break
-                            if unsubscribe_url:
-                                break
+                        unsubscribe_url = find_unsubscribe_url(content)
 
                 except Exception as e:
                     pass  # Silently continue on content decoding errors
@@ -826,6 +804,33 @@ class EmailExportParser:
                 # Add total for this sender
                 total_size = sum(size for _, _, size in attachments)
                 f.write(f"  Total: {total_size / (1024 * 1024):.1f} MB\n")
+
+
+UNSUBSCRIBE_WORDS = re.compile(
+    r'unsubscribe|opt[ -]?out|d[ée]sabonne|d[ée]sinscri|annulation', re.IGNORECASE)
+
+
+def find_unsubscribe_url(content):
+    """Return the unsubscribe link of a text or HTML body, or None."""
+    # HTML links: the address or the link text must mention unsubscribing
+    for match in re.finditer(r'<a\b[^>]*?\bhref\s*=\s*["\'](https?://[^"\']+)["\'][^>]*>(.*?)</a>',
+                             content, re.IGNORECASE | re.DOTALL):
+        url = html.unescape(match.group(1))
+        if UNSUBSCRIBE_WORDS.search(url) or UNSUBSCRIBE_WORDS.search(html.unescape(match.group(2))):
+            return url
+
+    # Plain text: an address that mentions unsubscribing, else the closest one within 50 characters
+    text = html.unescape(re.sub(r'<[^>]+>', ' ', content))
+    urls = list(re.finditer(r'https?://[^\s<>"\']+[^\s<>"\'.,)]', text))
+    for url in urls:
+        if UNSUBSCRIBE_WORDS.search(url.group(0)):
+            return url.group(0)
+
+    words = list(UNSUBSCRIBE_WORDS.finditer(text))
+    distances = [(max(url.start() - word.end(), word.start() - url.end()), url.group(0))
+                 for url in urls for word in words]
+    distance, closest = min(distances, default=(51, None))
+    return closest if distance <= 50 else None
 
 
 class AnalysisWorker(QThread):

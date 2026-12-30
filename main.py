@@ -534,13 +534,13 @@ class EmailExportParser:
                     unsubscribe_url = self.unsubscribe_urls.get(domain, {}).get('url', '')
 
                     writer.writerow([
-                        domain,
+                        safe_cell(domain),
                         len(emails),
                         first_date,
                         last_date,
-                        sender_names_str,
-                        sample_email,
-                        unsubscribe_url
+                        safe_cell(sender_names_str),
+                        safe_cell(sample_email),
+                        safe_cell(unsubscribe_url)
                     ])
 
         self.update_status(f"Report generated: {output_file}")
@@ -856,6 +856,12 @@ class AnalysisWorker(QThread):
         except Exception as e:
             self.status_signal.emit(f"Error: {str(e)}")
             self.finished_signal.emit(False, "")
+
+
+def safe_cell(value):
+    """Prevent spreadsheets from reading the value as a formula."""
+    # Excel may split columns on ";" and drop a quote at the start of a cell
+    return re.sub(r'(^|[;\t\r\n])((?:[^\S\t\r\n]|")*[=+\-@])', r"\1'\2", str(value))
 
 
 class EmailParserCLI:

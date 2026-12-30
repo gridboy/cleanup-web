@@ -2,6 +2,7 @@ import os
 import email
 import re
 import csv
+import tempfile
 import zipfile
 import xml.etree.ElementTree as ET
 import sys
@@ -117,8 +118,8 @@ class EmailExportParser:
                     self._process_outlook_msg(file_path)
                 elif file_ext == '.xml' and 'outlook' in file_name.lower():
                     self._process_outlook_xml(file_path)
-                elif file_ext == '.zip' and 'outlook' in file_name.lower():
-                    self._process_outlook_zip(file_path)
+                elif file_ext == '.zip':
+                    self._process_zip(file_path)
             except Exception as e:
                 self.update_status(f"Error processing {file_path}: {str(e)}")
 
@@ -312,52 +313,47 @@ class EmailExportParser:
         except Exception as e:
             self.update_status(f"Error processing Outlook XML file {xml_path}: {e}")
 
-    def _process_outlook_zip(self, zip_path):
-        """Process Outlook ZIP export file containing emails."""
-        self.update_status(f"Processing Outlook ZIP export: {os.path.basename(zip_path)}")
+    def _process_zip(self, zip_path):
+        """Process a ZIP export (Google Takeout, Outlook) containing emails."""
+        self.update_status(f"Processing ZIP export: {os.path.basename(zip_path)}")
         try:
             with zipfile.ZipFile(zip_path, 'r') as zip_ref:
                 # List all files in the zip
                 file_list = zip_ref.namelist()
                 self.update_status(f"Found {len(file_list)} files in ZIP archive")
 
-                # Create a temporary directory for extraction
-                temp_dir = os.path.join(os.path.dirname(zip_path), 'temp_outlook_extract')
-                os.makedirs(temp_dir, exist_ok=True)
+                with tempfile.TemporaryDirectory() as temp_dir:
+                    # Extract files
+                    self.update_status(f"Extracting files to temporary directory...")
+                    zip_ref.extractall(temp_dir)
 
-                # Extract files
-                self.update_status(f"Extracting files to temporary directory...")
-                zip_ref.extractall(temp_dir)
+                    # Process the extracted files
+                    extracted_files = []
+                    for root, _, files in os.walk(temp_dir):
+                        for file in files:
+                            file_path = os.path.join(root, file)
+                            if file.lower().endswith(('.mbox', '.eml', '.msg', '.xml')):
+                                extracted_files.append(file_path)
 
-                # Process the extracted files
-                extracted_files = []
-                for root, _, files in os.walk(temp_dir):
-                    for file in files:
-                        file_path = os.path.join(root, file)
-                        if file.endswith(('.eml', '.msg', '.xml')):
-                            extracted_files.append(file_path)
+                    self.update_status(f"Found {len(extracted_files)} email files in the ZIP archive")
 
-                self.update_status(f"Found {len(extracted_files)} email files in the ZIP archive")
+                    # Process each file
+                    for i, file_path in enumerate(extracted_files):
+                        file_name = os.path.basename(file_path)
+                        file_ext = os.path.splitext(file_name)[1].lower()
+                        self.update_status(f"Processing extracted file {i+1}/{len(extracted_files)}: {file_name}")
 
-                # Process each file
-                for i, file_path in enumerate(extracted_files):
-                    file_name = os.path.basename(file_path)
-                    self.update_status(f"Processing extracted file {i+1}/{len(extracted_files)}: {file_name}")
-
-                    if file_name.endswith('.eml'):
-                        self._process_eml(file_path)
-                    elif file_name.endswith('.msg'):
-                        self._process_outlook_msg(file_path)
-                    elif file_name.endswith('.xml'):
-                        self._process_outlook_xml(file_path)
-
-                # Clean up
-                self.update_status("Cleaning up temporary files...")
-                import shutil
-                shutil.rmtree(temp_dir)
+                        if file_ext == '.mbox':
+                            self._process_mbox(file_path)
+                        elif file_ext == '.eml':
+                            self._process_eml(file_path)
+                        elif file_ext == '.msg':
+                            self._process_outlook_msg(file_path)
+                        elif file_ext == '.xml':
+                            self._process_outlook_xml(file_path)
 
         except Exception as e:
-            self.update_status(f"Error processing Outlook ZIP file {zip_path}: {e}")
+            self.update_status(f"Error processing ZIP file {zip_path}: {e}")
 
     def _analyze_email(self, msg):
         """Analyze an email message to determine if it's commercial."""

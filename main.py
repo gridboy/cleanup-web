@@ -7,7 +7,7 @@ import xml.etree.ElementTree as ET
 import sys
 import traceback
 from email.utils import parseaddr, parsedate_to_datetime
-from datetime import datetime
+from datetime import datetime, timezone
 from collections import defaultdict, Counter
 import argparse
 from PyQt6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
@@ -143,8 +143,13 @@ class EmailExportParser:
                 if i % 100 == 0:  # Update progress every 100 emails
                     self.update_status(f"Processing email {i+1}/{total_msgs} in {os.path.basename(mbox_path)}")
 
-                self._analyze_email(msg)
-                self.total_emails_processed += 1
+                try:
+                    self._analyze_email(msg)
+                    self.total_emails_processed += 1
+                except Exception as e:
+                    self.update_status(f"Error processing message {i+1}: {e}")
+
+            mbox.close()
 
         except ImportError:
             # Fall back to manual parsing if mailbox module is not available
@@ -299,7 +304,7 @@ class EmailExportParser:
                 for field in ['Subject', 'From', 'To', 'Date']:
                     elem = message_elem.find(f'.//{field}')
                     if elem is not None and elem.text:
-                        msg[field] = elem.text
+                        msg[field] = ' '.join(elem.text.split())
 
                 # Get body
                 body_elem = message_elem.find('.//Body')
@@ -369,27 +374,11 @@ class EmailExportParser:
         # Try to parse the date
         try:
             date = parsedate_to_datetime(date_str)
-        except:
-            try:
-                # Alternative date formats
-                date_formats = [
-                    "%a, %d %b %Y %H:%M:%S %z",
-                    "%d %b %Y %H:%M:%S %z",
-                    "%a, %d %b %Y %H:%M:%S",
-                    "%d/%m/%Y %H:%M:%S",
-                    "%Y-%m-%d %H:%M:%S"
-                ]
-
-                for fmt in date_formats:
-                    try:
-                        date = parsedate_to_datetime(date_str[:31], fmt)
-                        break
-                    except:
-                        continue
-                else:
-                    date = None
-            except:
-                date = None
+            # "-0000" gives a date without a timezone, which cannot be compared to the others
+            if date.tzinfo is None:
+                date = date.replace(tzinfo=timezone.utc)
+        except (TypeError, ValueError):
+            date = None
 
         # Look for unsubscribe links and commercial indicators
         is_commercial = False
@@ -503,7 +492,7 @@ class EmailExportParser:
                                          key=lambda x: len(x[1]), reverse=True):
                 if emails:
                     # Sort emails by date
-                    sorted_emails = sorted(emails, key=lambda x: x['date'])
+                    sorted_emails = sorted((e for e in emails if e['date'] != 'Unknown'), key=lambda x: x['date']) or emails
                     first_date = sorted_emails[0]['date'] if sorted_emails else 'Unknown'
                     last_date = sorted_emails[-1]['date'] if sorted_emails else 'Unknown'
 

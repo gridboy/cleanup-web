@@ -17,6 +17,10 @@ class UnsubscribeUrlTest(unittest.TestCase):
                    '<a class="x" href="https://a.example/u?a=1&amp;b=2">Se <b>d&eacute;sabonner</b></a>',
                    'https://a.example/u?a=1&b=2')
 
+    def test_tracking_attribute_is_ignored(self):
+        self.check('<a data-href="https://t.example/x" href="https://a.example/u">Unsubscribe</a>',
+                   'https://a.example/u')
+
     def test_closest_link_in_text(self):
         self.check('https://social.example/a - Pour vous désinscrire : https://a.example/u/1.',
                    'https://a.example/u/1')

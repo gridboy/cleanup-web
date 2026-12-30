@@ -821,7 +821,7 @@ def find_unsubscribe_url(content):
                 return link
             link = None
             continue
-        href = re.search(r'\bhref\s*=\s*["\'](https?://[^"\']+)["\']', tag.group(0), re.IGNORECASE)
+        href = re.search(r'\shref\s*=\s*["\'](https?://[^"\']+)["\']', tag.group(0), re.IGNORECASE)
         link, link_end = html.unescape(href.group(1)) if href else None, tag.end()
         if link and UNSUBSCRIBE_WORDS.search(link):
             return link

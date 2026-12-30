@@ -52,17 +52,17 @@ The GUI allows you to:
 For command-line usage:
 
 ```
-python main.py [export_directory] [output_directory] [language]
+python main.py export_directory [--output-dir OUTPUT_DIR] [--language {en,fr,both}]
 ```
 
 Arguments:
 - `export_directory`: Path to the directory containing email export files
-- `output_directory` (optional): Path where reports will be saved (defaults to export directory)
-- `language` (optional): Language for deletion instructions (`en`, `fr`, or `both`, defaults to `en`)
+- `--output-dir` (optional): Path where reports will be saved (defaults to export directory)
+- `--language` (optional): Language for deletion instructions (`en`, `fr`, or `both`, defaults to `en`)
 
 Example:
 ```
-python main.py ~/Downloads/Takeout/Mail ~/Documents/EmailReports en
+python main.py ~/Downloads/Takeout/Mail --output-dir ~/Documents/EmailReports --language en
 ```
 
 ## Email Export Format

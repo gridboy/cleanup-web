@@ -30,6 +30,7 @@ class EmailExportParser:
         self.unsubscribe_urls = {}
         self.status_callback = None
         self.progress_callback = None
+        self.cancelled = False
         self.total_emails_processed = 0
         self.commercial_emails_found = 0
         self.recipient_emails = Counter()  # Track recipient email addresses
@@ -99,6 +100,8 @@ class EmailExportParser:
         # Process various email export formats
         files_processed = 0
         for file_path in all_files:
+            if self.cancelled:
+                break
             try:
                 file_name = os.path.basename(file_path)
                 file_ext = os.path.splitext(file_name)[1].lower()
@@ -142,6 +145,8 @@ class EmailExportParser:
             self.update_status(f"Found {total_msgs} messages in mbox file")
 
             for i, msg in enumerate(mbox):
+                if self.cancelled:
+                    break
                 if i % 100 == 0:  # Update progress every 100 emails
                     self.update_status(f"Processing email {i+1}/{total_msgs} in {os.path.basename(mbox_path)}")
 
@@ -797,11 +802,15 @@ class AnalysisWorker(QThread):
         self.user_name = user_name
         self.user_email = user_email
         self.cancelled = False
+        self.thread_parser = EmailExportParser()
+
+    def cancel(self):
+        self.cancelled = True
+        self.thread_parser.cancelled = True
 
     def run(self):
         try:
-            # Create a new parser instance for the thread
-            thread_parser = EmailExportParser()
+            thread_parser = self.thread_parser
             thread_parser.set_status_callback(lambda msg: self.status_signal.emit(msg))
             thread_parser.set_progress_callback(lambda curr, total: self.progress_signal.emit(curr, total))
             
@@ -1271,7 +1280,7 @@ class EmailParserGUI(QMainWindow):
         
         # Create a new worker instance
         if self.worker:
-            self.worker.cancelled = True
+            self.worker.cancel()
             self.worker.wait()
         
         self.worker = AnalysisWorker(
@@ -1290,7 +1299,7 @@ class EmailParserGUI(QMainWindow):
     def cancel_analysis(self):
         """Cancel the ongoing analysis."""
         if self.worker and self.worker.isRunning():
-            self.worker.cancelled = True
+            self.worker.cancel()
             self.update_status(self.get_text('analysis_cancelled'))
 
     def finish_analysis(self, success, output_dir):
@@ -1301,7 +1310,7 @@ class EmailParserGUI(QMainWindow):
         if success:
             self.update_status(self.get_text('analysis_complete'))
             self.ask_open_directory(output_dir)
-        else:
+        elif not self.worker.cancelled:
             self.update_status(self.get_text('error_occurred').format(output_dir))
 
     def ask_open_directory(self, directory):

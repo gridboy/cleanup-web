@@ -33,6 +33,7 @@ class EmailExportParser:
         self.total_emails_processed = 0
         self.commercial_emails_found = 0
         self.recipient_emails = Counter()  # Track recipient email addresses
+        self.large_attachments = defaultdict(list)  # {sender_email: [(date, subject, size)]}
 
         # Commercial keywords in English and French
         self.commercial_keywords = [
@@ -80,6 +81,7 @@ class EmailExportParser:
         self.update_status(f"Starting to process files in: {self.export_dir}")
         self.commercial_emails.clear()
         self.unsubscribe_urls.clear()
+        self.large_attachments.clear()
         self.total_emails_processed = 0
         self.commercial_emails_found = 0
 
@@ -491,6 +493,13 @@ class EmailExportParser:
                 if recipient_email and '@' in recipient_email:
                     self.recipient_emails[recipient_email] += 1
 
+        # Record senders of attachments larger than 1 MB in total
+        attachments_size = sum(len(part.get_payload(decode=True) or b'')
+                               for part in msg.walk() if part.get_filename())
+        if from_email and attachments_size > 1024 * 1024:
+            self.large_attachments[from_email].append(
+                (date.strftime("%Y-%m-%d %H:%M") if date else "Unknown date", subject, attachments_size))
+
     def generate_deletion_report(self, output_file='commercial_emails_report.csv'):
         """Generate a CSV report of commercial emails for deletion."""
         self.update_status(f"Generating CSV report: {output_file}")
@@ -692,66 +701,7 @@ class EmailExportParser:
                 f.write("\n\n---\n\n")
                 f.write(templates['fr']['footer'])
 
-    def analyze_large_attachments(self, export_dir, output_dir):
-        """Analyze emails with large attachments and create a template for responses."""
-        large_attachments = {}  # {sender_email: [(date, subject, size)]}
-        size_threshold = 1048576  # 1024 * 1024  # 1MB in bytes
-
-        # Walk through the export directory
-        for root, _, files in os.walk(export_dir):
-            for file in files:
-                if file.endswith('.eml'):
-                    email_path = os.path.join(root, file)
-                    try:
-                        with open(email_path, 'rb') as f:
-                            msg = email.message_from_bytes(f.read())
-
-                            # Get sender
-                            from_header = msg.get('from', '')
-                            sender_email = extract_email(from_header)
-                            if not sender_email:
-                                continue
-
-                            # Get date and subject
-                            date_str = msg.get('date', '')
-                            try:
-                                date = parsedate_to_datetime(date_str)
-                            except:
-                                date = None
-
-                            subject = msg.get('subject', '(No subject)')
-
-                            # Calculate total attachment size
-                            total_size = 0
-                            for part in msg.walk():
-                                if part.get_content_maintype() == 'multipart':
-                                    continue
-                                if part.get('Content-Disposition') is None:
-                                    continue
-
-                                # Get attachment size
-                                filename = part.get_filename()
-                                if filename:
-                                    payload = part.get_payload(decode=True)
-                                    if payload:
-                                        total_size += len(payload)
-
-                            if total_size > size_threshold:
-                                if sender_email not in large_attachments:
-                                    large_attachments[sender_email] = []
-                                large_attachments[sender_email].append((date, subject, total_size))
-
-                    except Exception as e:
-                        self.update_status(f"Error processing {email_path}: {str(e)}")
-
-        # Generate the report
-        if large_attachments:
-            report_path = os.path.join(output_dir, 'large_attachments_report.txt')
-            self.generate_large_attachments_report(large_attachments, report_path)
-            return report_path
-        return None
-
-    def generate_large_attachments_report(self, large_attachments, output_file):
+    def generate_large_attachments_report(self, output_file, language='en', user_name=''):
         """Generate a report for emails with large attachments."""
         templates = {
             'en': {
@@ -800,11 +750,11 @@ class EmailExportParser:
 
         with open(output_file, 'w', encoding='utf-8') as f:
             # Write header
-            f.write(templates[self.current_language]['header'])
+            f.write(templates[language]['header'])
 
             # Write email template
-            f.write(templates[self.current_language]['email_template'].format(
-                name=self.name_var.get().strip() or "Your Name"
+            f.write(templates[language]['email_template'].format(
+                name=user_name.strip() or "Your Name"
             ))
 
             f.write("-" * 50 + "\n")
@@ -812,24 +762,18 @@ class EmailExportParser:
 
             # Sort senders by total attachment size
             sorted_senders = sorted(
-                large_attachments.items(),
+                self.large_attachments.items(),
                 key=lambda x: sum(size for _, _, size in x[1]),
                 reverse=True
             )
 
             # Write details for each sender
             for sender, attachments in sorted_senders:
-                f.write(templates[self.current_language]['sender_header'].format(sender))
+                f.write(templates[language]['sender_header'].format(sender))
 
                 # Sort attachments by date
-                sorted_attachments = sorted(
-                    attachments,
-                    key=lambda x: x[0] if x[0] else datetime.min
-                )
-
-                for date, subject, size in sorted_attachments:
-                    date_str = date.strftime("%Y-%m-%d %H:%M") if date else "Unknown date"
-                    f.write(templates[self.current_language]['email_details'].format(
+                for date_str, subject, size in sorted(attachments, key=lambda x: x[0]):
+                    f.write(templates[language]['email_details'].format(
                         date_str, subject, size / (1024 * 1024)
                     ))
 
@@ -860,7 +804,6 @@ class AnalysisWorker(QThread):
             thread_parser = EmailExportParser()
             thread_parser.set_status_callback(lambda msg: self.status_signal.emit(msg))
             thread_parser.set_progress_callback(lambda curr, total: self.progress_signal.emit(curr, total))
-            thread_parser.current_language = self.language  # Set the language
             
             thread_parser.export_dir = self.export_dir
             thread_parser.parse_export()
@@ -882,12 +825,12 @@ class AnalysisWorker(QThread):
                 user_email=self.user_email
             )
 
-            # Analyze large attachments
-            self.status_signal.emit("\nAnalyzing emails with large attachments...")
-            large_attachments_report = thread_parser.analyze_large_attachments(
-                self.export_dir,
-                self.output_dir
-            )
+            # Generate large attachments report
+            large_attachments_report = None
+            if thread_parser.large_attachments:
+                large_attachments_report = os.path.join(self.output_dir, 'large_attachments_report.txt')
+                thread_parser.generate_large_attachments_report(
+                    large_attachments_report, self.language, self.user_name)
 
             # Emit summary
             self.status_signal.emit(f"\nAnalysis complete!")

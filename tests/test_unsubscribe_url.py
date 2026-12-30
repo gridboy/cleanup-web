@@ -26,9 +26,11 @@ class UnsubscribeUrlTest(unittest.TestCase):
         self.check('Unsubscribe', None)
 
     def test_body_full_of_angle_brackets(self):
-        start = time.perf_counter()
-        self.check('<' * 100_000, None)
-        self.assertLess(time.perf_counter() - start, 2)
+        for tag in ('<', '<a '):
+            with self.subTest(tag=tag):
+                start = time.perf_counter()
+                self.check(tag * (100_000 // len(tag)), None)
+                self.assertLess(time.perf_counter() - start, 2)
 
 
 if __name__ == '__main__':

@@ -813,7 +813,7 @@ UNSUBSCRIBE_WORDS = re.compile(
 def find_unsubscribe_url(content):
     """Return the unsubscribe link of a text or HTML body, or None."""
     # HTML links: the address or the link text must mention unsubscribing
-    for match in re.finditer(r'<a\b[^>]*?\bhref\s*=\s*["\'](https?://[^"\']+)["\'][^>]*>(.*?)</a>',
+    for match in re.finditer(r'<a\b[^<>]*?\bhref\s*=\s*["\'](https?://[^"\']+)["\'][^<>]*>(.*?)</a>',
                              content, re.IGNORECASE | re.DOTALL):
         url = html.unescape(match.group(1))
         if UNSUBSCRIBE_WORDS.search(url) or UNSUBSCRIBE_WORDS.search(html.unescape(match.group(2))):

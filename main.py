@@ -403,10 +403,10 @@ class EmailExportParser:
         unsubscribe_url = None
 
         # Check headers for List-Unsubscribe
-        if msg.get('List-Unsubscribe'):
+        unsubscribe_header = str(msg.get('List-Unsubscribe', ''))
+        if unsubscribe_header:
             is_commercial = True
-            unsubscribe_header = msg.get('List-Unsubscribe')
-            url_match = re.search(r'<(https?://[^>]+)>', unsubscribe_header)
+            url_match = re.search(r'<(https?://[^<>]+)>', unsubscribe_header)
             if url_match:
                 unsubscribe_url = url_match.group(1)
 
@@ -470,6 +470,12 @@ class EmailExportParser:
 
                 except Exception as e:
                     pass  # Silently continue on content decoding errors
+
+        # Without a web link, keep the address that takes unsubscribe requests by email
+        if not unsubscribe_url:
+            mailto_match = re.search(r'<(mailto:[^<>]+)>', unsubscribe_header, re.IGNORECASE)
+            if mailto_match:
+                unsubscribe_url = mailto_match.group(1)
 
         # If it's a commercial email, add it to our collection
         if is_commercial and from_email:

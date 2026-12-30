@@ -650,25 +650,35 @@ class EmailExportParser:
                                 contact_email = email
                                 break
 
+                # Nobody reads replies sent to a no-reply address
+                recipients = {'en': contact_email, 'fr': contact_email}
+                if re.match(r'(no|do[-_.]?not|ne[-_.]?pas)[-_.]?(reply|repondre)', contact_email, re.IGNORECASE):
+                    recipients = {
+                        'en': f"(contact address to find in the privacy policy of {domain})",
+                        'fr': f"(adresse de contact à chercher dans la politique de confidentialité de {domain})"
+                    }
+
                 f.write("\n" + "-" * 50 + "\n\n")
 
                 if language == 'en':
                     f.write(templates['en']['domain_header'].format(domain=domain, count=count))
                     f.write(templates['en']['search_query'].format(domain=domain))
+                    f.write("To: {}\n\n".format(recipients['en']))
                     f.write(templates['en']['unsubscribe'].format(email=email_placeholder, name=name_placeholder))
                 elif language == 'fr':
                     f.write(templates['fr']['domain_header'].format(domain=domain, count=count))
                     f.write(templates['fr']['search_query'].format(domain=domain))
+                    f.write("À: {}\n\n".format(recipients['fr']))
                     f.write(templates['fr']['unsubscribe'].format(email=email_placeholder, name=name_placeholder))
                 else:  # both
                     f.write(templates['en']['domain_header'].format(domain=domain, count=count))
                     f.write(templates['en']['search_query'].format(domain=domain))
-                    f.write("To: {}\n\n".format(contact_email))  # Add the contact email
+                    f.write("To: {}\n\n".format(recipients['en']))
                     f.write(templates['en']['unsubscribe'].format(email=email_placeholder, name=name_placeholder))
                     f.write("\n---\n\n")
                     f.write(templates['fr']['domain_header'].format(domain=domain, count=count))
                     f.write(templates['fr']['search_query'].format(domain=domain))
-                    f.write("À: {}\n\n".format(contact_email))  # Add the contact email
+                    f.write("À: {}\n\n".format(recipients['fr']))
                     f.write(templates['fr']['unsubscribe'].format(email=email_placeholder, name=name_placeholder))
 
             # Write footer

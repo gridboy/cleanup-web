@@ -28,6 +28,10 @@ def decode_text(value):
         return str(value)
 
 
+# Relative to this file, so the logo is found from any folder and inside the packaged app
+LOGO_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'assets', 'les-enovateurs-logo.webp')
+
+
 class EmailExportParser:
     def __init__(self, export_dir=None):
         """
@@ -1108,9 +1112,8 @@ class EmailParserGUI(QMainWindow):
 
         # Add clickable logo
         logo_label = QLabel()
-        logo_path = os.path.join('assets', 'les-enovateurs-logo.webp')
-        if os.path.exists(logo_path):
-            logo_pixmap = QPixmap(logo_path)
+        if os.path.exists(LOGO_PATH):
+            logo_pixmap = QPixmap(LOGO_PATH)
             logo_label.setPixmap(logo_pixmap.scaled(200, 50, Qt.AspectRatioMode.KeepAspectRatio))
         logo_label.setCursor(Qt.CursorShape.PointingHandCursor)
         logo_label.mousePressEvent = lambda _: QDesktopServices.openUrl(QUrl("https://les-enovateurs.com"))

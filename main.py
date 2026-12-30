@@ -102,7 +102,7 @@ class EmailExportParser:
         for root, _, files in os.walk(self.export_dir):
             for file in files:
                 ext = os.path.splitext(file)[1].lower()
-                if ext in ['.mbox', '.eml', '.pst', '.ost', '.msg', '.xml', '.zip']:
+                if ext in ['.mbox', '.eml', '.pst', '.ost', '.msg', '.xml', '.zip'] or file == 'mbox':
                     all_files.append(os.path.join(root, file))
 
         total_files = len(all_files)
@@ -123,7 +123,8 @@ class EmailExportParser:
                 self.update_status(f"Processing file {files_processed}/{total_files}: {file_name}")
 
                 # Detect file type and process accordingly
-                if file_ext == '.mbox':
+                # Apple Mail exports a "Name.mbox" folder that holds a file named "mbox"
+                if file_ext == '.mbox' or file_name == 'mbox':
                     self._process_mbox(file_path)
                 elif file_ext == '.eml':
                     self._process_eml(file_path)

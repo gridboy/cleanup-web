@@ -820,7 +820,7 @@ def find_unsubscribe_url(content):
             return url
 
     # Plain text: an address that mentions unsubscribing, else the closest one within 50 characters
-    text = html.unescape(re.sub(r'<[^>]+>', ' ', content))
+    text = html.unescape(re.sub(r'<[^<>]+>', ' ', content))
     urls = list(re.finditer(r'https?://[^\s<>"\']+[^\s<>"\'.,)]', text))
     for url in urls:
         if UNSUBSCRIBE_WORDS.search(url.group(0)):

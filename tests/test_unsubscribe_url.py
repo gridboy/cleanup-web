@@ -1,3 +1,4 @@
+import time
 import unittest
 
 from main import find_unsubscribe_url
@@ -23,6 +24,11 @@ class UnsubscribeUrlTest(unittest.TestCase):
     def test_no_unsubscribe_link(self):
         self.check('Bonjour https://a.example/page', None)
         self.check('Unsubscribe', None)
+
+    def test_body_full_of_angle_brackets(self):
+        start = time.perf_counter()
+        self.check('<' * 100_000, None)
+        self.assertLess(time.perf_counter() - start, 2)
 
 
 if __name__ == '__main__':

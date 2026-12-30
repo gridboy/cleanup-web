@@ -196,6 +196,8 @@ class EmailExportParser:
 
     def _process_eml(self, eml_path):
         """Process a single .eml file."""
+        if self.cancelled:  # A ZIP can hold thousands of them
+            return
         self.update_status(f"Processing .eml file: {os.path.basename(eml_path)}")
         try:
             with open(eml_path, 'rb') as f:
@@ -270,6 +272,8 @@ class EmailExportParser:
 
     def _process_outlook_msg(self, msg_path):
         """Process a single Outlook .msg file."""
+        if self.cancelled:
+            return
         self.update_status(f"Processing Outlook .msg file: {os.path.basename(msg_path)}")
         try:
             # Try to import extract_msg for processing .msg files
@@ -312,6 +316,8 @@ class EmailExportParser:
             self.update_status(f"Found {total_msgs} messages in XML file")
 
             for i, message_elem in enumerate(message_elems):
+                if self.cancelled:
+                    break
                 if i % 100 == 0:  # Update progress every 100 emails
                     self.update_status(f"Processing email {i+1}/{total_msgs} in {os.path.basename(xml_path)}")
 

@@ -27,6 +27,10 @@ class AccentsTest(unittest.TestCase):
         raw = b'From: news@a.example\nSubject: =?x-inconnu?Q?a?=\nContent-Type: text/plain; charset=x-inconnu\n\npromo\n'
         self.assertEqual(len(self.analyze(raw)), 1)
 
+    def test_malformed_header(self):
+        found = self.analyze(b'From: news@a.example\nSubject: =?UTF-8?B?a?=\n\npromo\n')
+        self.assertEqual(found[0]['subject'], '=?UTF-8?B?a?=')
+
 
 if __name__ == '__main__':
     unittest.main()

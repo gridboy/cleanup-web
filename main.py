@@ -22,7 +22,7 @@ def decode_text(value):
     """Decode an encoded header such as =?UTF-8?B?...?= into readable text."""
     try:
         return str(make_header(decode_header(value)))
-    except (LookupError, ValueError):
+    except Exception:  # Malformed headers raise various errors, keep the raw text
         return str(value)
 
 

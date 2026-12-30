@@ -813,11 +813,18 @@ UNSUBSCRIBE_WORDS = re.compile(
 def find_unsubscribe_url(content):
     """Return the unsubscribe link of a text or HTML body, or None."""
     # HTML links: the address or the link text must mention unsubscribing
-    for match in re.finditer(r'<a\b[^<>]*?\bhref\s*=\s*["\'](https?://[^"\']+)["\'][^<>]*>(.*?)</a>',
-                             content, re.IGNORECASE | re.DOTALL):
-        url = html.unescape(match.group(1))
-        if UNSUBSCRIBE_WORDS.search(url) or UNSUBSCRIBE_WORDS.search(html.unescape(match.group(2))):
-            return url
+    # Tags are read one by one: a single regex up to </a> is very slow on unclosed links
+    link = None
+    for tag in re.finditer(r'<a\b[^<>]*>|</a>', content, re.IGNORECASE):
+        if tag.group(0).startswith('</'):
+            if link and UNSUBSCRIBE_WORDS.search(html.unescape(content[link_end:tag.start()])):
+                return link
+            link = None
+            continue
+        href = re.search(r'\bhref\s*=\s*["\'](https?://[^"\']+)["\']', tag.group(0), re.IGNORECASE)
+        link, link_end = html.unescape(href.group(1)) if href else None, tag.end()
+        if link and UNSUBSCRIBE_WORDS.search(link):
+            return link
 
     # Plain text: an address that mentions unsubscribing, else the closest one within 50 characters
     text = html.unescape(re.sub(r'<[^<>]+>', ' ', content))
@@ -826,9 +833,12 @@ def find_unsubscribe_url(content):
         if UNSUBSCRIBE_WORDS.search(url.group(0)):
             return url.group(0)
 
-    words = list(UNSUBSCRIBE_WORDS.finditer(text))
-    distances = [(max(url.start() - word.end(), word.start() - url.end()), url.group(0))
-                 for url in urls for word in words]
+    # In text order, the closest address and word are always next to each other
+    spans = sorted([(m.start(), m.end(), m.group(0)) for m in urls]
+                   + [(m.start(), m.end(), None) for m in UNSUBSCRIBE_WORDS.finditer(text)],
+                   key=lambda span: span[:2])
+    distances = [(right[0] - left[1], left[2] or right[2])
+                 for left, right in zip(spans, spans[1:]) if bool(left[2]) != bool(right[2])]
     distance, closest = min(distances, default=(51, None))
     return closest if distance <= 50 else None
 

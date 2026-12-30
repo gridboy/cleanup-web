@@ -25,12 +25,17 @@ class UnsubscribeUrlTest(unittest.TestCase):
         self.check('Bonjour https://a.example/page', None)
         self.check('Unsubscribe', None)
 
-    def test_body_full_of_angle_brackets(self):
-        for tag in ('<', '<a '):
-            with self.subTest(tag=tag):
-                start = time.perf_counter()
-                self.check(tag * (100_000 // len(tag)), None)
-                self.assertLess(time.perf_counter() - start, 2)
+    def test_image_link(self):
+        self.check('<a href="https://a.example/u/1"><img alt="Se d&eacute;sabonner"></a>',
+                   'https://a.example/u/1')
+
+    def test_hostile_bodies_stay_fast(self):
+        for start, part in (('', '<'), ('', '<a '), ('', '<a href="http://x">'),
+                            ('<a ', 'href="http://x" '), ('', 'opt out https://a.example/u ')):
+            with self.subTest(part=part):
+                begin = time.perf_counter()
+                find_unsubscribe_url(start + part * (300_000 // len(part)))
+                self.assertLess(time.perf_counter() - begin, 2)
 
 
 if __name__ == '__main__':

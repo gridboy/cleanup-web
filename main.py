@@ -9,6 +9,7 @@ import traceback
 from email.utils import parseaddr, parsedate_to_datetime
 from datetime import datetime, timezone
 from collections import defaultdict, Counter
+from email.header import decode_header, make_header
 import argparse
 from PyQt6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
                             QLabel, QLineEdit, QPushButton, QProgressBar, QTextEdit,
@@ -16,6 +17,14 @@ from PyQt6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QH
                             QGroupBox, QGridLayout)
 from PyQt6.QtCore import Qt, QThread, pyqtSignal, QUrl
 from PyQt6.QtGui import QPixmap, QDesktopServices
+
+def decode_text(value):
+    """Decode an encoded header such as =?UTF-8?B?...?= into readable text."""
+    try:
+        return str(make_header(decode_header(value)))
+    except Exception:  # Malformed headers raise various errors, keep the raw text
+        return str(value)
+
 
 class EmailExportParser:
     def __init__(self, export_dir=None):
@@ -374,8 +383,9 @@ class EmailExportParser:
     def _analyze_email(self, msg):
         """Analyze an email message to determine if it's commercial."""
         # Extract basic information
-        from_name, from_email = parseaddr(msg.get('From', ''))
-        subject = msg.get('Subject', '')
+        from_name, from_email = parseaddr(str(msg.get('From', '')))
+        from_name = decode_text(from_name)
+        subject = decode_text(msg.get('Subject', ''))
         date_str = msg.get('Date', '')
 
         # Try to parse the date
@@ -420,7 +430,10 @@ class EmailExportParser:
 
                     # Decode content
                     if isinstance(payload, bytes):
-                        content = payload.decode('utf-8', errors='replace')
+                        try:
+                            content = payload.decode(part.get_content_charset() or 'utf-8', errors='replace')
+                        except LookupError:  # Unknown charset name
+                            content = payload.decode('utf-8', errors='replace')
                     else:
                         content = str(payload)
 

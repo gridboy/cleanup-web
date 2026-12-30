@@ -4,6 +4,9 @@ on:
   release:
     types: [created]
 
+permissions:
+  contents: write
+
 jobs:
   windows:
     runs-on: windows-latest
@@ -28,11 +31,12 @@ jobs:
         run: |
           pyinstaller --onefile --name cleanup-web_windows --windowed --add-data "requirements.txt;." main.py
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: cleanup-web_windows
-          path: dist/cleanup-web_windows.exe
-          retention-days: 1
+      - name: Attach to the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" dist/cleanup-web_windows.exe --clobber
 
   linux:
     runs-on: ubuntu-latest
@@ -59,11 +63,12 @@ jobs:
         run: |
           pyinstaller --onefile --name cleanup-web_linux --windowed --add-data "requirements.txt:." main.py
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: cleanup-web_linux
-          path: dist/cleanup-web_linux
-          retention-days: 1
+      - name: Attach to the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" dist/cleanup-web_linux --clobber
 
   macos:
     runs-on: macos-latest
@@ -85,8 +90,9 @@ jobs:
         run: |
           pyinstaller --onefile --name cleanup-web_macos --windowed --add-data "requirements.txt:." main.py
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: cleanup-web_macos
-          path: dist/cleanup-web_macos
-          retention-days: 1
+      - name: Attach to the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" dist/cleanup-web_macos --clobber

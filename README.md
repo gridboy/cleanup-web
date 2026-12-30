@@ -83,7 +83,9 @@ The tool generates two main output files:
 
 ## License
 
-[AGPL 3.0 License](LICENSE)
+The source code is licensed under the [European Union Public Licence 1.2 (EUPL-1.2)](LICENSE).
+
+The released executables bundle PyQt6, which is licensed under GPL 3.0: they are therefore distributed under the terms of the GPL 3.0.
 
 ## Contributing
 

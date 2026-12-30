@@ -2,6 +2,8 @@
 
 A tool to analyze email exports, identify commercial emails, and generate deletion instructions.
 
+![Demo: analyzing a mailbox export and generating the reports](assets/demo.gif)
+
 ## Overview
 
 The Email Export Parser helps you analyze email exports (such as those from Gmail or other providers), identify commercial/promotional emails, and generate reports and instructions for managing or deleting them. This tool is particularly useful for:

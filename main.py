@@ -377,7 +377,7 @@ class EmailExportParser:
             # "-0000" gives a date without a timezone, which cannot be compared to the others
             if date.tzinfo is None:
                 date = date.replace(tzinfo=timezone.utc)
-        except (TypeError, ValueError):
+        except Exception:  # Malformed dates raise various errors, keep the message anyway
             date = None
 
         # Look for unsubscribe links and commercial indicators

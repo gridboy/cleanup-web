@@ -78,6 +78,13 @@ class ReadingTest(unittest.TestCase):
         parser, _ = self.parse('test.mbox', MBOX)
         self.assertEqual(parser.total_emails_processed, 3)
 
+    def test_malformed_dates_keep_the_message(self):
+        for date in ('Mar, 06 fév 2026', 'Tue, 06 Jan 99999999999999999999 10:00:00 +0100'):
+            parser, _ = self.parse('test.mbox', MBOX.replace('date illisible', date))
+            self.assertEqual(parser.total_emails_processed, 4, date)
+            dates = [e['date'] for e in parser.commercial_emails['a.example']]
+            self.assertIn('Unknown', dates, date)
+
     def test_multiline_xml_subject(self):
         parser, _ = self.parse('outlook.xml', XML)
         self.assertEqual(parser.total_emails_processed, 2)

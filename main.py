@@ -1,5 +1,6 @@
 import os
 import email
+import html
 import re
 import csv
 import zipfile
@@ -445,30 +446,7 @@ class EmailExportParser:
 
                     # Look for unsubscribe URLs
                     if not unsubscribe_url:
-                        # English unsubscribe patterns
-                        patterns = [
-                            r'https?://[^\s<>"\']+[^\s<>"\'.,)](?=[^A-Za-z0-9]|$)',
-                            r'(?:https?://|www\.)[^\s<>"\']+\bunsubscribe\b[^\s<>"\']*',
-                            r'(?:https?://|www\.)[^\s<>"\']+\bopt[ -]?out\b[^\s<>"\']*',
-
-                            # French patterns
-                            r'(?:https?://|www\.)[^\s<>"\']+\bd[ée]sabonne(?:ment)?\b[^\s<>"\']*',
-                            r'(?:https?://|www\.)[^\s<>"\']+\bannulation\b[^\s<>"\']*'
-                        ]
-
-                        for pattern in patterns:
-                            matches = re.finditer(pattern, content, re.IGNORECASE)
-                            for match in matches:
-                                # Check if this URL is near keywords like "unsubscribe" or "désabonner"
-                                unsubscribe_context = content[max(0, match.start() - 50):min(len(content), match.end() + 50)]
-                                for keyword in ['unsubscribe', 'opt-out', 'opt out', 'désabonne', 'désabonnement', 'annulation']:
-                                    if keyword in unsubscribe_context.lower():
-                                        unsubscribe_url = match.group(0)
-                                        break
-                                if unsubscribe_url:
-                                    break
-                            if unsubscribe_url:
-                                break
+                        unsubscribe_url = find_unsubscribe_url(content)
 
                 except Exception as e:
                     pass  # Silently continue on content decoding errors
@@ -787,6 +765,43 @@ class EmailExportParser:
                 # Add total for this sender
                 total_size = sum(size for _, _, size in attachments)
                 f.write(f"  Total: {total_size / (1024 * 1024):.1f} MB\n")
+
+
+UNSUBSCRIBE_WORDS = re.compile(
+    r'unsubscribe|opt[ -]?out|d[ée]sabonne|d[ée]sinscri|annulation', re.IGNORECASE)
+
+
+def find_unsubscribe_url(content):
+    """Return the unsubscribe link of a text or HTML body, or None."""
+    # HTML links: the address or the link text must mention unsubscribing
+    # Tags are read one by one: a single regex up to </a> is very slow on unclosed links
+    link = None
+    for tag in re.finditer(r'<a\b[^<>]*>|</a>', content, re.IGNORECASE):
+        if tag.group(0).startswith('</'):
+            if link and UNSUBSCRIBE_WORDS.search(html.unescape(content[link_end:tag.start()])):
+                return link
+            link = None
+            continue
+        href = re.search(r'\shref\s*=\s*["\'](https?://[^"\']+)["\']', tag.group(0), re.IGNORECASE)
+        link, link_end = html.unescape(href.group(1)) if href else None, tag.end()
+        if link and UNSUBSCRIBE_WORDS.search(link):
+            return link
+
+    # Plain text: an address that mentions unsubscribing, else the closest one within 50 characters
+    text = html.unescape(re.sub(r'<[^<>]+>', ' ', content))
+    urls = list(re.finditer(r'https?://[^\s<>"\']+[^\s<>"\'.,)]', text))
+    for url in urls:
+        if UNSUBSCRIBE_WORDS.search(url.group(0)):
+            return url.group(0)
+
+    # In text order, the closest address and word are always next to each other
+    spans = sorted([(m.start(), m.end(), m.group(0)) for m in urls]
+                   + [(m.start(), m.end(), None) for m in UNSUBSCRIBE_WORDS.finditer(text)],
+                   key=lambda span: span[:2])
+    distances = [(right[0] - left[1], left[2] or right[2])
+                 for left, right in zip(spans, spans[1:]) if bool(left[2]) != bool(right[2])]
+    distance, closest = min(distances, default=(51, None))
+    return closest if distance <= 50 else None
 
 
 class AnalysisWorker(QThread):

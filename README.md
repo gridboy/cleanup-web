@@ -54,13 +54,17 @@ The GUI allows you to:
 For command-line usage:
 
 ```
-python main.py export_directory [--output-dir OUTPUT_DIR] [--language {en,fr,both}]
+python main.py export_directory [--output-dir OUTPUT_DIR] [--language {en,fr,both}] [--name NAME] [--email EMAIL]
 ```
 
 Arguments:
 - `export_directory`: Path to the directory containing email export files
 - `--output-dir` (optional): Path where reports will be saved (defaults to export directory)
 - `--language` (optional): Language for deletion instructions (`en`, `fr`, or `both`, defaults to `en`)
+- `--name` (optional): Your name, to sign the letters
+- `--email` (optional): Your email address, to write in the letters
+
+The command line does not need PyQt6.
 
 Example:
 ```
@@ -75,10 +79,11 @@ The tool does not read the Outlook .pst, .ost and .msg formats. Add your Outlook
 
 ## Output Files
 
-The tool generates two main output files:
+The tool generates these files:
 
 1. `commercial_emails_report.csv`: A detailed CSV report of all identified commercial emails
 2. `deletion_instructions.txt`: Step-by-step instructions for managing the identified emails
+3. `large_attachments_report.txt`: The senders of attachments larger than 1 MB, if there are any
 
 ## Requirements
 

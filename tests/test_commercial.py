@@ -35,6 +35,8 @@ class CommercialTest(unittest.TestCase):
 
     def test_html_code_is_not_text(self):
         self.assertEqual(self.body('<p class="promo newsletter">Bonjour</p>', 'text/html'), [])
+        self.assertEqual(self.body('<style>.promo{} .sale{}</style><p>Bonjour</p>', 'text/html'), [])
+        self.assertEqual(self.body('<style>p{}</style>Promo, offre', 'text/html'), ['a.example'])
         self.assertEqual(self.body('<b>Promo</b> - se d&eacute;sabonner', 'text/html'), ['a.example'])
 
     def test_unsubscribe_header_is_enough(self):
@@ -52,6 +54,12 @@ class CommercialTest(unittest.TestCase):
         self.assertEqual(self.domains(sent, user_email=' moi@B.example '), [])
         # Without the address, the most frequent recipient is the user
         self.assertEqual(self.domains(sent, received, received), ['a.example'])
+
+    def test_given_address_replaces_the_guess(self):
+        # A "Sent" folder: the most frequent recipient is a shop, not the user
+        sent = 'From: moi@b.example\nTo: contact@shop.example\n\nbonjour\n'
+        received = 'From: contact@shop.example\nTo: moi@b.example\n\npromo newsletter\n'
+        self.assertEqual(self.domains(sent, sent, received, user_email='moi@b.example'), ['shop.example'])
 
     def test_newsletter_sent_to_itself_is_kept(self):
         raw = 'From: news@a.example\nTo: news@a.example\nList-Unsubscribe: <https://a.example/1>\n\nbonjour\n'

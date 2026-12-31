@@ -169,13 +169,13 @@ class EmailExportParser:
         return self.commercial_emails
 
     def _ignore_user_messages(self):
-        """Remove the messages sent by the user, known by their address or as the main recipient."""
-        user_emails = {self.user_email.strip().lower()}
-        user_emails.update(address.lower() for address, _ in self.recipient_emails.most_common(1))
+        """Remove the messages sent by the user: the given address, else the main recipient."""
+        main_recipient = next((address for address, _ in self.recipient_emails.most_common(1)), '')
+        user_email = (self.user_email.strip() or main_recipient).lower()
 
         for domain, emails in list(self.commercial_emails.items()):
             # Some newsletters are sent to their own address: they are not from the user
-            kept = [e for e in emails if e['mailing_list'] or e['from_email'].lower() not in user_emails]
+            kept = [e for e in emails if e['mailing_list'] or e['from_email'].lower() != user_email]
             self.commercial_emails_found -= len(emails) - len(kept)
             if kept:
                 self.commercial_emails[domain] = kept
@@ -276,7 +276,7 @@ class EmailExportParser:
                     for root, _, files in os.walk(temp_dir):
                         for file in files:
                             file_path = os.path.join(root, file)
-                            if file.lower().endswith(('.mbox', '.eml', '.xml')):
+                            if file.lower().endswith(('.mbox', '.eml', '.xml')) or file == 'mbox':
                                 extracted_files.append(file_path)
 
                     self.update_status(f"Found {len(extracted_files)} email files in the ZIP archive")
@@ -287,7 +287,7 @@ class EmailExportParser:
                         file_ext = os.path.splitext(file_name)[1].lower()
                         self.update_status(f"Processing extracted file {i+1}/{len(extracted_files)}: {file_name}")
 
-                        if file_ext == '.mbox':
+                        if file_ext == '.mbox' or file_name == 'mbox':
                             self._process_mbox(file_path)
                         elif file_ext == '.eml':
                             self._process_eml(file_path)
@@ -340,7 +340,8 @@ class EmailExportParser:
                     # Look for commercial words, outside the HTML code
                     text = content
                     if content_type == 'text/html':
-                        text = html.unescape(re.sub(r'<[^<>]+>', ' ', content))
+                        text = re.sub(r'<style\b[^<]*(?:<(?!/style)[^<]*)*', ' ', content, flags=re.IGNORECASE)
+                        text = html.unescape(re.sub(r'<[^<>]+>', ' ', text))
                     commercial_words.update(word.lower() for word in COMMERCIAL_REGEX.findall(text))
 
                     # Look for unsubscribe URLs

@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import QLocale, Qt
 from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QApplication
 
@@ -50,6 +50,34 @@ class GuiTest(unittest.TestCase):
             finished.assert_called_once_with(folder)
             with open(os.path.join(folder, 'deletion_instructions.txt'), encoding='utf-8') as f:
                 self.assertIn('Camille', f.read())
+
+    def test_folder_that_cannot_be_used_shows_an_error(self):
+        with tempfile.TemporaryDirectory() as folder:
+            typo = os.path.join(folder, 'typo')
+            file = os.path.join(folder, 'file')
+            open(file, 'w').close()
+            for export, output in ((typo, ''), (folder, os.path.join(file, 'out'))):
+                self.window.dir_edit.setText(export)
+                self.window.out_dir_edit.setText(output)
+                with patch.object(self.window, 'ask_open_directory') as finished:
+                    self.window.start_analysis()
+                    deadline = time.monotonic() + 10
+                    while not self.window.analyze_btn.isEnabled() and time.monotonic() < deadline:
+                        self.app.processEvents()
+                    self.window.worker.wait()
+                finished.assert_not_called()
+                self.assertRegex(self.window.status_text.toPlainText(), r'(Error|Erreur): .*(typo|out)')
+            self.assertFalse(os.path.exists(typo))
+
+    def test_language_of_the_system(self):
+        for name, language in (('fr_FR', 'fr'), ('de_DE', 'en')):
+            with patch('PyQt6.QtCore.QLocale.system', return_value=QLocale(name)):
+                self.assertEqual(self.window.detect_system_language(), language)
+
+    def test_open_directory(self):
+        with patch.object(gui.QDesktopServices, 'openUrl', return_value=True) as open_url:
+            self.window.open_directory('tests')
+        self.assertEqual(os.path.normpath(open_url.call_args.args[0].toLocalFile()), os.path.abspath('tests'))
 
 
 if __name__ == '__main__':

@@ -5,7 +5,7 @@ from PyQt6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QH
                             QLabel, QLineEdit, QPushButton, QProgressBar, QTextEdit,
                             QFileDialog, QMessageBox, QFrame, QRadioButton, QButtonGroup,
                             QGroupBox, QGridLayout)
-from PyQt6.QtCore import Qt, QSize, QThread, pyqtSignal, QUrl
+from PyQt6.QtCore import Qt, QLocale, QSize, QThread, pyqtSignal, QUrl
 from PyQt6.QtGui import QDesktopServices, QIcon
 
 from main import EmailExportParser
@@ -18,7 +18,7 @@ class AnalysisWorker(QThread):
     """Worker thread for email analysis."""
     status_signal = pyqtSignal(str)
     progress_signal = pyqtSignal(int, int)
-    finished_signal = pyqtSignal(bool, str)  # Success flag and output directory
+    finished_signal = pyqtSignal(bool, str)  # Success flag, then output directory or error
 
     def __init__(self, export_dir, output_dir, language, user_name='', user_email=''):
         super().__init__()
@@ -52,8 +52,7 @@ class AnalysisWorker(QThread):
             self.finished_signal.emit(True, self.output_dir)
 
         except Exception as e:
-            self.status_signal.emit(f"Error: {str(e)}")
-            self.finished_signal.emit(False, "")
+            self.finished_signal.emit(False, str(e))
 
 
 class EmailParserGUI(QMainWindow):
@@ -69,14 +68,7 @@ class EmailParserGUI(QMainWindow):
 
     def detect_system_language(self):
         """Detect the system language."""
-        try:
-            import locale
-            lang_code = locale.getdefaultlocale()[0]
-            if lang_code and lang_code.startswith('fr'):
-                return 'fr'
-        except:
-            pass
-        return 'en'
+        return 'fr' if QLocale.system().name().startswith('fr') else 'en'
 
     def setup_ui(self):
         """Set up the user interface."""
@@ -384,9 +376,6 @@ class EmailParserGUI(QMainWindow):
         if not output_dir:
             output_dir = export_dir
         
-        # Create output directory if it doesn't exist
-        os.makedirs(output_dir, exist_ok=True)
-        
         # Reset progress and status
         self.progress_bar.setValue(0)
         self.status_text.clear()
@@ -419,16 +408,16 @@ class EmailParserGUI(QMainWindow):
             self.worker.cancel()
             self.update_status(self.get_text('analysis_cancelled'))
 
-    def finish_analysis(self, success, output_dir):
+    def finish_analysis(self, success, result):
         """Reset UI after analysis is complete."""
         self.analyze_btn.setEnabled(True)
         self.cancel_btn.setEnabled(False)
 
         if success:
             self.update_status(self.get_text('analysis_complete'))
-            self.ask_open_directory(output_dir)
+            self.ask_open_directory(result)
         elif not self.worker.cancelled:
-            self.update_status(self.get_text('error_occurred').format(output_dir))
+            self.update_status(self.get_text('error_occurred').format(result))
 
     def ask_open_directory(self, directory):
         """Ask if the user wants to open the output directory."""
@@ -451,17 +440,8 @@ class EmailParserGUI(QMainWindow):
 
     def open_directory(self, directory):
         """Open the specified directory in the file explorer."""
-        try:
-            if sys.platform == 'win32':
-                os.startfile(directory)
-            elif sys.platform == 'darwin':  # macOS
-                import subprocess
-                subprocess.call(['open', directory])
-            else:  # Linux
-                import subprocess
-                subprocess.call(['xdg-open', directory])
-        except Exception as e:
-            QMessageBox.warning(self, "Error", f"Could not open directory: {str(e)}")
+        if not QDesktopServices.openUrl(QUrl.fromLocalFile(os.path.abspath(directory))):
+            QMessageBox.warning(self, "Error", f"Could not open directory: {directory}")
 
 
 def run():

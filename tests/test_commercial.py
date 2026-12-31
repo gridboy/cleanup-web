@@ -65,6 +65,12 @@ class CommercialTest(unittest.TestCase):
         raw = 'From: news@a.example\nTo: news@a.example\nList-Unsubscribe: <https://a.example/1>\n\nbonjour\n'
         self.assertEqual(self.domains(raw, raw), ['a.example'])
 
+    def test_recipient_is_counted_whatever_the_case(self):
+        received = 'From: news@a.example\nTo: {}@b.example\n\npromo newsletter\n'
+        sent = 'From: moi@b.example\nTo: contact@shop.example\n\npromo newsletter\n'
+        self.assertEqual(self.domains(*[received.format('Moi')] * 2, *[received.format('moi')] * 2, *[sent] * 3),
+                         ['a.example'])
+
 
 if __name__ == '__main__':
     unittest.main()

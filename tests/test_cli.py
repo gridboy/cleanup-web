@@ -57,6 +57,23 @@ class CliTest(unittest.TestCase):
         self.assertIn('LARGE ATTACHMENTS REPORT', attachments)
         self.assertIn('RAPPORT DES PIÈCES JOINTES', attachments)
 
+    def test_mistyped_folder_is_an_error(self):
+        with tempfile.TemporaryDirectory() as folder:
+            typo = os.path.join(folder, 'typo')
+            done = subprocess.run([sys.executable, os.path.join(ROOT, 'main.py'), typo], capture_output=True, text=True)
+            self.assertEqual(done.returncode, 1)
+            self.assertIn('not found', done.stdout)
+            self.assertFalse(os.path.exists(typo))
+
+    def test_console_that_cannot_print_a_file_name(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with open(os.path.join(folder, '🎉.eml'), 'w') as f:
+                f.write('From: news@a.example\nList-Unsubscribe: <https://a.example/1>\n\nbonjour\n')
+            done = subprocess.run([sys.executable, os.path.join(ROOT, 'main.py'), folder],
+                                  capture_output=True, env={**os.environ, 'PYTHONIOENCODING': 'cp1252'})
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertIn('deletion_instructions.txt', os.listdir(folder))
+
 
 if __name__ == '__main__':
     unittest.main()

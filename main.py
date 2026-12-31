@@ -183,6 +183,10 @@ class EmailExportParser:
                 del self.commercial_emails[domain]
                 self.unsubscribe_urls.pop(domain, None)
 
+        for sender in list(self.large_attachments):
+            if sender.lower() == user_email:
+                del self.large_attachments[sender]
+
     def _process_mbox(self, mbox_path):
         """Process an .mbox file containing multiple emails."""
         self.update_status(f"Processing Gmail mbox file: {os.path.basename(mbox_path)}")
@@ -383,7 +387,7 @@ class EmailExportParser:
             if msg.get(header):
                 _, recipient_email = parseaddr(msg.get(header, ''))
                 if recipient_email and '@' in recipient_email:
-                    self.recipient_emails[recipient_email] += 1
+                    self.recipient_emails[recipient_email.lower()] += 1
 
         # Record senders of attachments larger than 1 MB in total
         attachments_size = sum(len(part.get_payload(decode=True) or b'')
@@ -394,6 +398,8 @@ class EmailExportParser:
 
     def write_reports(self, output_dir, language='en', user_name='', user_email=''):
         """Write all the reports in a directory, then list them."""
+        # Not before the analysis: it would create a mistyped export directory
+        os.makedirs(output_dir, exist_ok=True)
         paths = [os.path.join(output_dir, 'commercial_emails_report.csv'),
                  os.path.join(output_dir, 'deletion_instructions.txt')]
         self.generate_deletion_report(paths[0])
@@ -677,11 +683,6 @@ class EmailParserCLI:
 
     def __init__(self):
         self.parser = EmailExportParser()
-        self.parser.set_status_callback(self.update_status)
-
-    def update_status(self, message):
-        """Print status updates to the console."""
-        print(message)
 
     def run(self):
         """Run the command-line interface."""
@@ -713,7 +714,6 @@ class EmailParserCLI:
 
         # Set output directory
         output_dir = args.output_dir if args.output_dir else args.export_dir
-        os.makedirs(output_dir, exist_ok=True)
 
         try:
             # Parse export
@@ -734,6 +734,8 @@ def main():
     """Main entry point for the application."""
     if len(sys.argv) > 1:
         # CLI mode
+        if sys.stdout:  # None in the Windows executable
+            sys.stdout.reconfigure(errors='replace')  # An old console cannot print every file name
         print("\nEmail Export Parser")
         print("Powered by Les E-novateurs (https://les-enovateurs.com)")
         print("-" * 50 + "\n")

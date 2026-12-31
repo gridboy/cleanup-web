@@ -482,13 +482,12 @@ class EmailExportParser:
                 'unsubscribe_url': unsubscribe_url
             })
 
-            # Store the most recent unsubscribe URL for this domain
-            if unsubscribe_url and (domain not in self.unsubscribe_urls or date):
-                if domain not in self.unsubscribe_urls or self.unsubscribe_urls[domain]['date'] is None or date > self.unsubscribe_urls[domain]['date']:
-                    self.unsubscribe_urls[domain] = {
-                        'url': unsubscribe_url,
-                        'date': date
-                    }
+            # Keep a web link over an address to write to, then the most recent one
+            if unsubscribe_url:
+                rank = (not unsubscribe_url.lower().startswith('mailto:'),
+                        date or datetime.min.replace(tzinfo=timezone.utc))
+                if domain not in self.unsubscribe_urls or rank > self.unsubscribe_urls[domain]['rank']:
+                    self.unsubscribe_urls[domain] = {'url': unsubscribe_url, 'rank': rank}
 
         # Get recipient email(s)
         for header in ['To', 'Delivered-To', 'X-Original-To', 'Envelope-To']:
@@ -777,7 +776,8 @@ class EmailExportParser:
 
 
 UNSUBSCRIBE_WORDS = re.compile(
-    r'unsubscribe|opt[ -]?out|d[ée]sabonne|d[ée]sinscri|annulation', re.IGNORECASE)
+    r'unsubscribe|opt[ -]?out|d[ée]sabonne|d[ée]sinscri'
+    r"|annul(?:er|ation) (?:de )?(?:l['’]|mon |votre |cet )?abonnement", re.IGNORECASE)
 
 
 def find_unsubscribe_url(content):

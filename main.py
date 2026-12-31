@@ -32,6 +32,34 @@ def decode_text(value):
 LOGO_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'assets', 'les-enovateurs-logo.webp')
 
 
+# Two different words make a message commercial
+COMMERCIAL_WORDS = [
+    # English
+    'unsubscribe', 'marketing', 'newsletter', 'subscription', 'promotional',
+    'offer', 'discount', 'sale', 'deal', 'advertisement', 'sponsored',
+    'coupon', 'promo', 'limited time', 'special offer',
+
+    # French
+    'désabonner', 'désabonnement', 'infolettre', 'bulletin',
+    'abonnement', 'promotionnel', 'promotion', 'offre', 'remise', 'solde',
+    'réduction', 'vente', 'publicité', 'parrainé',
+    'durée limitée', 'offre spéciale', 'annulation'
+]
+# Longest first, so that "special offer" counts once
+COMMERCIAL_REGEX = re.compile(
+    r'\b(%s)s?\b' % '|'.join(sorted(COMMERCIAL_WORDS, key=len, reverse=True)), re.IGNORECASE)
+
+# Mailboxes for the general public: companies write from their own domain
+PERSONAL_DOMAINS = {
+    'gmail.com', 'googlemail.com', 'outlook.com', 'outlook.fr', 'hotmail.com', 'hotmail.fr',
+    'hotmail.co.uk', 'live.com', 'live.fr', 'live.co.uk', 'msn.com', 'yahoo.com', 'yahoo.fr',
+    'yahoo.co.uk', 'ymail.com', 'icloud.com', 'me.com', 'mac.com', 'aol.com', 'orange.fr',
+    'wanadoo.fr', 'free.fr', 'sfr.fr', 'neuf.fr', 'cegetel.net', 'laposte.net', 'bbox.fr',
+    'numericable.fr', 'club-internet.fr', 'proton.me', 'protonmail.com', 'pm.me', 'tuta.com',
+    'tutanota.com', 'gmx.com', 'gmx.fr', 'gmx.net', 'gmx.de', 'web.de', 'mail.com'
+}
+
+
 class EmailExportParser:
     def __init__(self, export_dir=None):
         """
@@ -51,20 +79,7 @@ class EmailExportParser:
         self.commercial_emails_found = 0
         self.recipient_emails = Counter()  # Track recipient email addresses
         self.large_attachments = defaultdict(list)  # {sender_email: [(date, subject, size)]}
-
-        # Commercial keywords in English and French
-        self.commercial_keywords = [
-            # English keywords
-            'unsubscribe', 'marketing', 'newsletter', 'subscription', 'promotional',
-            'offer', 'discount', 'sale', 'deal', 'advertisement', 'sponsored',
-            'coupon', 'promo', 'limited time', 'special offer',
-
-            # French keywords
-            'désabonner', 'désabonnement', 'marketing', 'infolettre', 'bulletin',
-            'abonnement', 'promotionnel', 'promotion', 'offre', 'remise', 'solde',
-            'réduction', 'vente', 'publicité', 'parrainé', 'coupon', 'promo',
-            'durée limitée', 'offre spéciale', 'newsletter', 'annulation'
-        ]
+        self.user_email = ''  # Optional, to ignore the messages sent by the user
 
     def set_status_callback(self, callback):
         """Set a callback function to receive status updates."""
@@ -145,6 +160,8 @@ class EmailExportParser:
             except Exception as e:
                 self.update_status(f"Error processing {file_path}: {str(e)}")
 
+        self._ignore_user_messages()
+
         if not self.cancelled:
             self.update_progress(1, 1)
         self.update_status(f"Completed processing {files_processed} files")
@@ -152,6 +169,21 @@ class EmailExportParser:
         self.update_status(f"Found {self.commercial_emails_found} commercial emails from {len(self.commercial_emails)} domains")
 
         return self.commercial_emails
+
+    def _ignore_user_messages(self):
+        """Remove the messages sent by the user, known by their address or as the main recipient."""
+        user_emails = {self.user_email.strip().lower()}
+        user_emails.update(address.lower() for address, _ in self.recipient_emails.most_common(1))
+
+        for domain, emails in list(self.commercial_emails.items()):
+            # Some newsletters are sent to their own address: they are not from the user
+            kept = [e for e in emails if e['mailing_list'] or e['from_email'].lower() not in user_emails]
+            self.commercial_emails_found -= len(emails) - len(kept)
+            if kept:
+                self.commercial_emails[domain] = kept
+            else:
+                del self.commercial_emails[domain]
+                self.unsubscribe_urls.pop(domain, None)
 
     def _process_mbox(self, mbox_path):
         """Process an .mbox file containing multiple emails."""
@@ -412,13 +444,12 @@ class EmailExportParser:
             date = None
 
         # Look for unsubscribe links and commercial indicators
-        is_commercial = False
+        commercial_words = set()
         unsubscribe_url = None
 
         # Check headers for List-Unsubscribe
         unsubscribe_header = str(msg.get('List-Unsubscribe', ''))
         if unsubscribe_header:
-            is_commercial = True
             url_match = re.search(r'<(https?://[^<>]+)>', unsubscribe_header)
             if url_match:
                 unsubscribe_url = url_match.group(1)
@@ -451,11 +482,11 @@ class EmailExportParser:
                     else:
                         content = str(payload)
 
-                    # Look for commercial keywords (both English and French)
-                    for keyword in self.commercial_keywords:
-                        if keyword.lower() in content.lower():
-                            is_commercial = True
-                            break
+                    # Look for commercial words, outside the HTML code
+                    text = content
+                    if content_type == 'text/html':
+                        text = html.unescape(re.sub(r'<[^<>]+>', ' ', content))
+                    commercial_words.update(word.lower() for word in COMMERCIAL_REGEX.findall(text))
 
                     # Look for unsubscribe URLs
                     if not unsubscribe_url:
@@ -471,15 +502,17 @@ class EmailExportParser:
                 unsubscribe_url = mailto_match.group(1)
 
         # If it's a commercial email, add it to our collection
-        if is_commercial and from_email:
+        is_commercial = bool(unsubscribe_header) or len(commercial_words) >= 2
+        domain = from_email.split('@')[-1].lower()
+        if is_commercial and from_email and domain not in PERSONAL_DOMAINS:
             self.commercial_emails_found += 1
-            domain = from_email.split('@')[-1].lower()
             self.commercial_emails[domain].append({
                 'from_name': from_name,
                 'from_email': from_email,
                 'subject': subject,
                 'date': date.strftime("%Y-%m-%d %H:%M:%S") if date else 'Unknown',
-                'unsubscribe_url': unsubscribe_url
+                'unsubscribe_url': unsubscribe_url,
+                'mailing_list': bool(unsubscribe_header)
             })
 
             # Keep a web link over an address to write to, then the most recent one
@@ -841,6 +874,7 @@ class AnalysisWorker(QThread):
             thread_parser.set_progress_callback(lambda curr, total: self.progress_signal.emit(curr, total))
             
             thread_parser.export_dir = self.export_dir
+            thread_parser.user_email = self.user_email
             thread_parser.parse_export()
 
             if self.cancelled:

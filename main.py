@@ -119,14 +119,20 @@ class EmailExportParser:
 
         # Get list of all files to process for progress estimation
         all_files = []
+        outlook_files = 0
         for root, _, files in os.walk(self.export_dir):
             for file in files:
                 ext = os.path.splitext(file)[1].lower()
-                if ext in ['.mbox', '.eml', '.pst', '.ost', '.msg', '.xml', '.zip'] or file == 'mbox':
+                if ext in ['.mbox', '.eml', '.xml', '.zip'] or file == 'mbox':
                     all_files.append(os.path.join(root, file))
+                elif ext in ['.pst', '.ost', '.msg']:
+                    outlook_files += 1
 
         total_files = len(all_files)
         self.update_status(f"Found {total_files} email files to process")
+        if outlook_files:
+            self.update_status(f"Ignored {outlook_files} Outlook files (.pst, .ost, .msg): "
+                               "export them to .mbox or .eml, see the README")
 
         # Process various email export formats
         files_processed = 0
@@ -149,10 +155,6 @@ class EmailExportParser:
                     self._process_mbox(file_path)
                 elif file_ext == '.eml':
                     self._process_eml(file_path)
-                elif file_ext in ['.pst', '.ost']:
-                    self._process_outlook_database(file_path)
-                elif file_ext == '.msg':
-                    self._process_outlook_msg(file_path)
                 elif file_ext == '.xml' and 'outlook' in file_name.lower():
                     self._process_outlook_xml(file_path)
                 elif file_ext == '.zip':
@@ -250,103 +252,6 @@ class EmailExportParser:
         except Exception as e:
             self.update_status(f"Error processing {eml_path}: {e}")
 
-    def _process_outlook_database(self, file_path):
-        """
-        Process Outlook .pst or .ost files.
-        Note: This requires libpff library (pypff) which may not be available in all environments.
-        """
-        self.update_status(f"Processing Outlook database file: {os.path.basename(file_path)}")
-        try:
-            # Try to import pypff for processing .pst/.ost files
-            import pypff
-
-            pst_file = pypff.file()
-            pst_file.open(file_path)
-            root_folder = pst_file.get_root_folder()
-
-            # Process all folders recursively
-            self._process_outlook_folder(root_folder)
-
-            pst_file.close()
-
-        except ImportError:
-            self.update_status("pypff library not available. Cannot process .pst/.ost files directly.")
-            self.update_status("Please install with: pip install pypff")
-            self.update_status("Or export your Outlook data to .eml or .msg files.")
-
-    def _process_outlook_folder(self, folder):
-        """Process an Outlook folder recursively (using pypff)."""
-        folder_name = folder.get_name() or "Unknown"
-        num_messages = folder.get_number_of_sub_messages()
-
-        if num_messages > 0:
-            self.update_status(f"Processing Outlook folder '{folder_name}' with {num_messages} messages")
-
-        # Process all messages in this folder
-        for message_index in range(num_messages):
-            message = folder.get_sub_message(message_index)
-
-            # Convert pypff message to email.message format
-            msg = email.message.EmailMessage()
-            msg['Subject'] = message.get_subject() or ''
-            msg['From'] = message.get_sender() or ''
-            msg['To'] = message.get_recipients() or ''
-            msg['Date'] = message.get_delivery_time() or ''
-
-            # Get body
-            body = message.get_plain_text_body() or ''
-            if body:
-                msg.set_content(body)
-
-            html_body = message.get_html_body() or ''
-            if html_body:
-                msg.add_alternative(html_body, subtype='html')
-
-            self._analyze_email(msg)
-            self.total_emails_processed += 1
-
-            if message_index > 0 and message_index % 100 == 0:
-                self.update_status(f"Processed {message_index}/{num_messages} messages in folder '{folder_name}'")
-
-        # Process subfolders recursively
-        for subfolder_index in range(folder.get_number_of_sub_folders()):
-            subfolder = folder.get_sub_folder(subfolder_index)
-            self._process_outlook_folder(subfolder)
-
-    def _process_outlook_msg(self, msg_path):
-        """Process a single Outlook .msg file."""
-        if self.cancelled:
-            return
-        self.update_status(f"Processing Outlook .msg file: {os.path.basename(msg_path)}")
-        try:
-            # Try to import extract_msg for processing .msg files
-            import extract_msg
-
-            outlook_msg = extract_msg.Message(msg_path)
-
-            # Convert to email.message format
-            msg = email.message.EmailMessage()
-            msg['Subject'] = outlook_msg.subject or ''
-            msg['From'] = outlook_msg.sender or ''
-            msg['To'] = outlook_msg.to or ''
-            msg['Date'] = outlook_msg.date or ''
-
-            # Get body
-            body = outlook_msg.body or ''
-            if body:
-                msg.set_content(body)
-
-            html_body = outlook_msg.htmlBody or ''
-            if html_body:
-                msg.add_alternative(html_body, subtype='html')
-
-            self._analyze_email(msg)
-            self.total_emails_processed += 1
-
-        except ImportError:
-            self.update_status("extract_msg library not available. Cannot process .msg files directly.")
-            self.update_status("Please install with: pip install extract_msg")
-
     def _process_outlook_xml(self, xml_path):
         """Process Outlook XML export file."""
         self.update_status(f"Processing Outlook XML file: {os.path.basename(xml_path)}")
@@ -403,7 +308,7 @@ class EmailExportParser:
                     for root, _, files in os.walk(temp_dir):
                         for file in files:
                             file_path = os.path.join(root, file)
-                            if file.lower().endswith(('.mbox', '.eml', '.msg', '.xml')):
+                            if file.lower().endswith(('.mbox', '.eml', '.xml')):
                                 extracted_files.append(file_path)
 
                     self.update_status(f"Found {len(extracted_files)} email files in the ZIP archive")
@@ -418,8 +323,6 @@ class EmailExportParser:
                             self._process_mbox(file_path)
                         elif file_ext == '.eml':
                             self._process_eml(file_path)
-                        elif file_ext == '.msg':
-                            self._process_outlook_msg(file_path)
                         elif file_ext == '.xml':
                             self._process_outlook_xml(file_path)
 

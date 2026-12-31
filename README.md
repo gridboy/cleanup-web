@@ -71,6 +71,8 @@ python main.py ~/Downloads/Takeout/Mail --output-dir ~/Documents/EmailReports --
 
 This tool is designed to work with standard email export formats, particularly those from Gmail's Google Takeout service. The export should contain .eml or .mbox files.
 
+The tool does not read the Outlook .pst, .ost and .msg formats. Add your Outlook account to [Thunderbird](https://www.thunderbird.net), then export your folders with the [ImportExportTools NG](https://github.com/thunderbird/import-export-tools-ng) add-on.
+
 ## Output Files
 
 The tool generates two main output files:

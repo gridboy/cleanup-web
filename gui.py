@@ -5,8 +5,8 @@ from PyQt6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QH
                             QLabel, QLineEdit, QPushButton, QProgressBar, QTextEdit,
                             QFileDialog, QMessageBox, QFrame, QRadioButton, QButtonGroup,
                             QGroupBox, QGridLayout)
-from PyQt6.QtCore import Qt, QThread, pyqtSignal, QUrl
-from PyQt6.QtGui import QPixmap, QDesktopServices
+from PyQt6.QtCore import Qt, QSize, QThread, pyqtSignal, QUrl
+from PyQt6.QtGui import QDesktopServices, QIcon
 
 from main import EmailExportParser
 
@@ -117,12 +117,13 @@ class EmailParserGUI(QMainWindow):
         self.lang_groupLab.setLayout(lang_layout)
         main_layout.addWidget(self.lang_groupLab)
 
-        # Directory selection
+        # Directory selection (setBuddy lets screen readers announce the label of a field)
         dir_frame = QFrame()
         dir_layout = QGridLayout()
 
         self.dir_label = QLabel(self.get_text('export_dir'))
         self.dir_edit = QLineEdit()
+        self.dir_label.setBuddy(self.dir_edit)
         self.browse_btn = QPushButton(self.get_text('browse'))
 
         dir_layout.addWidget(self.dir_label, 0, 0)
@@ -131,6 +132,7 @@ class EmailParserGUI(QMainWindow):
 
         self.out_dir_label = QLabel(self.get_text('output_dir'))
         self.out_dir_edit = QLineEdit()
+        self.out_dir_label.setBuddy(self.out_dir_edit)
         self.browse_out_btn = QPushButton(self.get_text('browse'))
 
         dir_layout.addWidget(self.out_dir_label, 1, 0)
@@ -146,8 +148,10 @@ class EmailParserGUI(QMainWindow):
 
         self.name_label = QLabel(self.get_text('your_name'))
         self.name_edit = QLineEdit()
+        self.name_label.setBuddy(self.name_edit)
         self.email_label = QLabel(self.get_text('your_email'))
         self.email_edit = QLineEdit()
+        self.email_label.setBuddy(self.email_edit)
 
         user_layout.addWidget(self.name_label, 0, 0)
         user_layout.addWidget(self.name_edit, 0, 1)
@@ -208,13 +212,15 @@ class EmailParserGUI(QMainWindow):
         # Top row with logo and company link
         top_row = QHBoxLayout()
 
-        # Add clickable logo
-        logo_label = QLabel()
-        if os.path.exists(LOGO_PATH):
-            logo_pixmap = QPixmap(LOGO_PATH)
-            logo_label.setPixmap(logo_pixmap.scaled(200, 50, Qt.AspectRatioMode.KeepAspectRatio))
-        logo_label.setCursor(Qt.CursorShape.PointingHandCursor)
-        logo_label.mousePressEvent = lambda _: QDesktopServices.openUrl(QUrl("https://les-enovateurs.com"))
+        # A button, so that the keyboard and screen readers reach the logo
+        self.logo_btn = QPushButton()
+        self.logo_btn.setFlat(True)
+        self.logo_btn.setIcon(QIcon(LOGO_PATH))
+        self.logo_btn.setIconSize(QSize(200, 50))
+        self.logo_btn.setAccessibleName("Les e-novateurs")
+        self.logo_btn.setToolTip("https://les-enovateurs.com")
+        self.logo_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.logo_btn.clicked.connect(lambda: QDesktopServices.openUrl(QUrl("https://les-enovateurs.com")))
 
         # Add social links
         social_links = QHBoxLayout()
@@ -229,7 +235,7 @@ class EmailParserGUI(QMainWindow):
         social_links.addWidget(self.linkedin_label)
         social_links.addWidget(self.mastodon_label)
 
-        top_row.addWidget(logo_label)
+        top_row.addWidget(self.logo_btn)
         top_row.addStretch()
         top_row.addLayout(social_links)
 

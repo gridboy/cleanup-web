@@ -1,6 +1,7 @@
 import os
 import email
 import html
+import mailbox
 import re
 import csv
 import tempfile
@@ -186,53 +187,25 @@ class EmailExportParser:
         """Process an .mbox file containing multiple emails."""
         self.update_status(f"Processing Gmail mbox file: {os.path.basename(mbox_path)}")
 
-        # Try to use the mailbox module if available
-        try:
-            import mailbox
-            mbox = mailbox.mbox(mbox_path)
-            total_msgs = len(mbox)
-            self.update_status(f"Found {total_msgs} messages in mbox file")
+        mbox = mailbox.mbox(mbox_path)
+        total_msgs = len(mbox)
+        self.update_status(f"Found {total_msgs} messages in mbox file")
 
-            for i, msg in enumerate(mbox):
-                if self.cancelled:
-                    break
-                if i % 100 == 0:  # Update progress every 100 emails
-                    self.update_status(f"Processing email {i+1}/{total_msgs} in {os.path.basename(mbox_path)}")
-                    done, files = self.file_progress
-                    self.update_progress(int(100 * (done + i / total_msgs) / files), 100)
+        for i, msg in enumerate(mbox):
+            if self.cancelled:
+                break
+            if i % 100 == 0:  # Update progress every 100 emails
+                self.update_status(f"Processing email {i+1}/{total_msgs} in {os.path.basename(mbox_path)}")
+                done, files = self.file_progress
+                self.update_progress(int(100 * (done + i / total_msgs) / files), 100)
 
-                try:
-                    self._analyze_email(msg)
-                    self.total_emails_processed += 1
-                except Exception as e:
-                    self.update_status(f"Error processing message {i+1}: {e}")
-
-            mbox.close()
-
-        except ImportError:
-            # Fall back to manual parsing if mailbox module is not available
-            self.update_status("Using manual mbox parsing (install 'mailbox' for better performance)")
             try:
-                with open(mbox_path, 'rb') as f:
-                    content = f.read().decode('utf-8', errors='replace')
-
-                # Split the mbox file into individual messages
-                messages = content.split('From ')
-                total_msgs = len(messages) - 1  # Skip first empty entry
-                self.update_status(f"Found approximately {total_msgs} messages in mbox file")
-
-                for i, message in enumerate(messages[1:]):  # Skip the first empty entry
-                    if i % 100 == 0:  # Update progress every 100 emails
-                        self.update_status(f"Processing email {i+1}/{total_msgs} in {os.path.basename(mbox_path)}")
-
-                    try:
-                        msg = email.message_from_string('From ' + message)
-                        self._analyze_email(msg)
-                        self.total_emails_processed += 1
-                    except Exception as e:
-                        self.update_status(f"Error processing message: {e}")
+                self._analyze_email(msg)
+                self.total_emails_processed += 1
             except Exception as e:
-                self.update_status(f"Error processing mbox file: {e}")
+                self.update_status(f"Error processing message {i+1}: {e}")
+
+        mbox.close()
 
     def _process_eml(self, eml_path):
         """Process a single .eml file."""
@@ -295,7 +268,7 @@ class EmailExportParser:
 
                 with tempfile.TemporaryDirectory() as temp_dir:
                     # Extract files
-                    self.update_status(f"Extracting files to temporary directory...")
+                    self.update_status("Extracting files to temporary directory...")
                     zip_ref.extractall(temp_dir)
 
                     # Process the extracted files
@@ -354,31 +327,15 @@ class EmailExportParser:
 
         # Check email body for commercial indicators and unsubscribe links
         for part in msg.walk():
-            content_type = part.get_content_type() if hasattr(part, 'get_content_type') else None
+            content_type = part.get_content_type()
 
             if content_type in ('text/plain', 'text/html'):
                 try:
-                    # Get payload (handle different email message types)
-                    if hasattr(part, 'get_payload'):
-                        if callable(part.get_payload):
-                            payload = part.get_payload(decode=True)
-                        else:
-                            payload = part.get_payload()
-                            if isinstance(payload, list):
-                                payload = payload[0].get_payload(decode=True)
-                            else:
-                                payload = part.get_payload(decode=True)
-                    else:
-                        continue
-
-                    # Decode content
-                    if isinstance(payload, bytes):
-                        try:
-                            content = payload.decode(part.get_content_charset() or 'utf-8', errors='replace')
-                        except LookupError:  # Unknown charset name
-                            content = payload.decode('utf-8', errors='replace')
-                    else:
-                        content = str(payload)
+                    payload = part.get_payload(decode=True)
+                    try:
+                        content = payload.decode(part.get_content_charset() or 'utf-8', errors='replace')
+                    except LookupError:  # Unknown charset name
+                        content = payload.decode('utf-8', errors='replace')
 
                     # Look for commercial words, outside the HTML code
                     text = content
@@ -390,7 +347,7 @@ class EmailExportParser:
                     if not unsubscribe_url:
                         unsubscribe_url = find_unsubscribe_url(content)
 
-                except Exception as e:
+                except Exception:
                     pass  # Silently continue on content decoding errors
 
         # Without a web link, keep the address that takes unsubscribe requests by email
@@ -512,6 +469,7 @@ class EmailExportParser:
                 'step3': "3. Consider unsubscribing from mailing lists you no longer want to receive.\n\n",
                 'domain_header': "DOMAIN: {domain} ({count} emails)\n",
                 'search_query': "Search query: from:{domain}\n",
+                'to': "To",
                 'unsubscribe': "Unsubscribe request template:\n\n"
                                "Subject: Unsubscribe request and GDPR data deletion\n\n"
                                "Dear Sir/Madam,\n\n"
@@ -533,6 +491,7 @@ class EmailExportParser:
                 'step3': "3. Envisagez de vous désabonner des listes de diffusion que vous ne souhaitez plus recevoir.\n\n",
                 'domain_header': "DOMAINE: {domain} ({count} emails)\n",
                 'search_query': "Requête de recherche: from:{domain}\n",
+                'to': "À",
                 'unsubscribe': "Modèle de demande de désabonnement:\n\n"
                                "Objet: Demande de désabonnement et suppression de données RGPD\n\n"
                                "Madame, Monsieur,\n\n"
@@ -558,32 +517,12 @@ class EmailExportParser:
         
         names = {lang: user_name.strip() or DEFAULT_NAMES[lang] for lang in templates}
 
+        languages = ['en', 'fr'] if language == 'both' else [language]
+
         with open(output_file, 'w', encoding='utf-8') as f:
-            # Write header and intro based on language
-            if language == 'en':
-                f.write(templates['en']['header'])
-                f.write(templates['en']['intro'])
-                f.write(templates['en']['step1'])
-                f.write(templates['en']['step2'])
-                f.write(templates['en']['step3'])
-            elif language == 'fr':
-                f.write(templates['fr']['header'])
-                f.write(templates['fr']['intro'])
-                f.write(templates['fr']['step1'])
-                f.write(templates['fr']['step2'])
-                f.write(templates['fr']['step3'])
-            else:  # both
-                f.write(templates['en']['header'])
-                f.write(templates['en']['intro'])
-                f.write(templates['en']['step1'])
-                f.write(templates['en']['step2'])
-                f.write(templates['en']['step3'])
-                f.write("\n\n---\n\n")
-                f.write(templates['fr']['header'])
-                f.write(templates['fr']['intro'])
-                f.write(templates['fr']['step1'])
-                f.write(templates['fr']['step2'])
-                f.write(templates['fr']['step3'])
+            f.write("\n\n---\n\n".join(
+                ''.join(templates[lang][part] for part in ('header', 'intro', 'step1', 'step2', 'step3'))
+                for lang in languages))
 
             # Write domain-specific instructions
             sorted_domains = sorted(self.commercial_emails.keys(),
@@ -609,37 +548,16 @@ class EmailExportParser:
 
                 f.write("\n" + "-" * 50 + "\n\n")
 
-                if language == 'en':
-                    f.write(templates['en']['domain_header'].format(domain=domain, count=count))
-                    f.write(templates['en']['search_query'].format(domain=domain))
-                    f.write("To: {}\n\n".format(recipients['en']))
-                    f.write(templates['en']['unsubscribe'].format(email=email_placeholder, name=names['en']))
-                elif language == 'fr':
-                    f.write(templates['fr']['domain_header'].format(domain=domain, count=count))
-                    f.write(templates['fr']['search_query'].format(domain=domain))
-                    f.write("À: {}\n\n".format(recipients['fr']))
-                    f.write(templates['fr']['unsubscribe'].format(email=email_placeholder, name=names['fr']))
-                else:  # both
-                    f.write(templates['en']['domain_header'].format(domain=domain, count=count))
-                    f.write(templates['en']['search_query'].format(domain=domain))
-                    f.write("To: {}\n\n".format(recipients['en']))
-                    f.write(templates['en']['unsubscribe'].format(email=email_placeholder, name=names['en']))
-                    f.write("\n---\n\n")
-                    f.write(templates['fr']['domain_header'].format(domain=domain, count=count))
-                    f.write(templates['fr']['search_query'].format(domain=domain))
-                    f.write("À: {}\n\n".format(recipients['fr']))
-                    f.write(templates['fr']['unsubscribe'].format(email=email_placeholder, name=names['fr']))
+                f.write("\n---\n\n".join(
+                    templates[lang]['domain_header'].format(domain=domain, count=count)
+                    + templates[lang]['search_query'].format(domain=domain)
+                    + f"{templates[lang]['to']}: {recipients[lang]}\n\n"
+                    + templates[lang]['unsubscribe'].format(email=email_placeholder, name=names[lang])
+                    for lang in languages))
 
             # Write footer
             f.write("\n" + "-" * 50 + "\n\n")
-            if language == 'en':
-                f.write(templates['en']['footer'])
-            elif language == 'fr':
-                f.write(templates['fr']['footer'])
-            else:  # both
-                f.write(templates['en']['footer'])
-                f.write("\n\n---\n\n")
-                f.write(templates['fr']['footer'])
+            f.write("\n\n---\n\n".join(templates[lang]['footer'] for lang in languages))
 
     def generate_large_attachments_report(self, output_file, language='en', user_name=''):
         """Generate a report for emails with large attachments."""

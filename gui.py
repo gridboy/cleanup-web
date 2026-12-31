@@ -20,9 +20,8 @@ class AnalysisWorker(QThread):
     progress_signal = pyqtSignal(int, int)
     finished_signal = pyqtSignal(bool, str)  # Success flag and output directory
 
-    def __init__(self, parser, export_dir, output_dir, language, user_name='', user_email=''):
+    def __init__(self, export_dir, output_dir, language, user_name='', user_email=''):
         super().__init__()
-        self.parser = parser
         self.export_dir = export_dir
         self.output_dir = output_dir
         self.language = language
@@ -62,10 +61,6 @@ class EmailParserGUI(QMainWindow):
 
     def __init__(self):
         super().__init__()
-        self.parser = EmailExportParser()
-        self.parser.set_status_callback(self.update_status)
-        self.parser.set_progress_callback(self.update_progress)
-
         self.system_language = self.detect_system_language()
         self.current_language = self.system_language
 
@@ -267,20 +262,14 @@ class EmailParserGUI(QMainWindow):
                 'your_email': "Your Email:",
                 'lang_settings': "Language Settings",
                 'language': "Language:",
-                'english': "English",
-                'french': "French",
                 'analyze': "Analyze Emails",
                 'cancel': "Cancel",
                 'progress': "Progress:",
-                'status': "Status:",
                 'ready': "Ready. Select an email export directory and click 'Analyze Emails'.",
                 'analysis_complete': "Analysis complete! Open the output directory?",
                 'error_select_dir': "Please select an email export directory.",
                 'analysis_cancelled': "Analysis cancelled.",
                 'analysis_started': "Starting analysis...",
-                'found_emails': "Found {} commercial emails",
-                'from_domains': "From {} unique domains",
-                'reports_saved': "Reports saved to:",
                 'error_occurred': "Error: {}",
                 'yes': "Yes",
                 'no': "No",
@@ -298,20 +287,14 @@ class EmailParserGUI(QMainWindow):
                 'your_email': "Votre email:",
                 'lang_settings': "Paramètres de langue",
                 'language': "Langue:",
-                'english': "Anglais",
-                'french': "Français",
                 'analyze': "Analyser les Emails",
                 'cancel': "Annuler",
                 'progress': "Progression:",
-                'status': "Statut:",
                 'ready': "Prêt. Sélectionnez un répertoire d'exportation d'emails et cliquez sur 'Analyser les Emails'.",
                 'analysis_complete': "Analyse terminée ! Ouvrir le répertoire de sortie ?",
                 'error_select_dir': "Veuillez sélectionner un répertoire d'exportation d'emails.",
                 'analysis_cancelled': "Analyse annulée.",
                 'analysis_started': "Démarrage de l'analyse...",
-                'found_emails': "{} emails commerciaux trouvés",
-                'from_domains': "Provenant de {} domaines uniques",
-                'reports_saved': "Rapports sauvegardés dans:",
                 'error_occurred': "Erreur: {}",
                 'yes': "Oui",
                 'no': "Non",
@@ -419,7 +402,6 @@ class EmailParserGUI(QMainWindow):
             self.worker.wait()
         
         self.worker = AnalysisWorker(
-            self.parser, 
             export_dir, 
             output_dir, 
             self.current_language,
@@ -480,10 +462,6 @@ class EmailParserGUI(QMainWindow):
                 subprocess.call(['xdg-open', directory])
         except Exception as e:
             QMessageBox.warning(self, "Error", f"Could not open directory: {str(e)}")
-
-    def run(self):
-        """Run the GUI application."""
-        self.show()
 
 
 def run():
